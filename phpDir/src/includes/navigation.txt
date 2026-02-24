@@ -12,3 +12,5 @@ Practice Section 9:9.php
 Practice Section 10:10.php
 Practice Section 11:11-authentication.php
 Practice Section 12:12-ai-integration.php
+Practice Section 13:13-products.php
+Practice Section 14:14-orders.php
