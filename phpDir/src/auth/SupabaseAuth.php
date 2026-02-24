@@ -22,10 +22,15 @@ class SupabaseAuth {
     private $accessToken = null;
     private $user = null;
 
+    // Logging configuration
+    private $debug = true; // Set to false in production
+    private $logs = [];
+
     /**
      * Constructor - Loads environment variables and starts session
      */
-    public function __construct() {
+    public function __construct($debug = true) {
+        $this->debug = $debug;
         // Start PHP session for storing auth tokens
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
@@ -178,17 +183,17 @@ class SupabaseAuth {
      * Log out the current user
      */
     public function logout() {
-         // НЕ дергаем Supabase, если токен уже истёк или битый
+         // Call Supabase API to invalidate the token (optional but good practice)
     try {
         if ($this->accessToken) {
             $this->makeRequest('POST', '/auth/v1/logout');
         }
     } catch (Exception $e) {
         // silently ignore JWT errors on logout
-        // потому что expired token = уже разлогинен
+        // because if the token is expired or invalid, it means the user is effectively logged out already, and we just need to clear the session.
     }
 
-    // Всегда чистим локальную сессию
+    // Always clear the local session regardless of API response
     unset($_SESSION['supabase_access_token']);
     unset($_SESSION['supabase_refresh_token']);
     unset($_SESSION['supabase_user']);
@@ -236,6 +241,40 @@ class SupabaseAuth {
         return $this->makeRequest('DELETE', '/rest/v1/' . $table . '?' . $filter);
     }
 
+    // Logging methods
+    private function log($type, $message, $data = null) {
+        if (!$this->debug) return; 
+
+        $entry = [
+            'time' => date('H:i:s.' . substr(microtime(), 2, 3)),
+            'type' => $type,
+            'message' => $message,
+            'data' => $data
+        ];
+        $this->logs[] = $entry;
+}
+
+    public function getLogs() {
+        return $this->logs;
+    }
+
+    public function renderLogs() {
+        if (empty($this->logs)) return;
+
+        $html = '<div>';
+        $html .= '<h3>Debug Logs</h3>';
+        foreach ($this->logs as $log) {
+            $html .= '<div class="log-entry">';
+            $html .= '<span class="log-time">[' . $log['time'] . ']</span> ';
+            $html .= '<span class="log-type">(' . $log['type'] . ')</span> ';
+            $html .= '<span class="log-message">' . $log['message'] . '</span>';
+            $html .= '<span class="log-data">' . $log['data'] . '</span>';
+            $html .= '</div>';
+        }
+        $html .= '</div>';
+        return $html;
+    }   
+    
     /**
      * Make an HTTP request to Supabase
      *
@@ -244,6 +283,10 @@ class SupabaseAuth {
      */
     private function makeRequest($method, $endpoint, $data = null) {
         $url = $this->supabaseUrl . $endpoint;
+        
+        $authStatus = $this->accessToken ? 'auth' : 'anon';
+        // Log the request
+        $this->log('REQUEST', "$method $endpoint [$authStatus]", $data);
 
         // Set up headers
         $headers = [
@@ -280,10 +323,11 @@ class SupabaseAuth {
         $response = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $error = curl_error($ch);
-        curl_close($ch);
+        
 
         // Handle errors
         if ($error) {
+            $this->log('ERROR', "cURL error: $error");
             throw new Exception("cURL error: " . $error);
         }
 
