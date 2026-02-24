@@ -1,4 +1,4 @@
-
+<?php echo "<!-- FOOTER INCLUDED: " . __FILE__ . " -->"; ?>
 </section><!--CONTENT-->
 	</div><!--Container-->
 	
